@@ -98,7 +98,17 @@ export interface PermissionStatus {
   hint: string;
 }
 
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  releaseNotes: string;
+  message: string;
+}
+
 export interface BootstrapPayload {
+  appVersion: string;
   store: ProfilesStore;
   mappingActive: boolean;
   permission: PermissionStatus;

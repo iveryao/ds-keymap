@@ -15,6 +15,7 @@ import {
   type LiveControllerState,
   type PermissionStatus,
   type ProfilesStore,
+  type UpdateCheckResult,
 } from "./types";
 
 const EMPTY_LIVE_STATE: LiveControllerState = {
@@ -36,6 +37,9 @@ const EMPTY_LIVE_STATE: LiveControllerState = {
 
 export const App: React.FC = () => {
   const [store, setStore] = useState<ProfilesStore | null>(null);
+  const [appVersion, setAppVersion] = useState("1.0.1");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [live, setLive] = useState<LiveControllerState>(EMPTY_LIVE_STATE);
   const [mappingActive, setMappingActive] = useState(false);
   const [permission, setPermission] = useState<PermissionStatus | null>(null);
@@ -43,6 +47,7 @@ export const App: React.FC = () => {
   const [selectedControl, setSelectedControl] = useState<ControlId | null>("a");
   const [capturingKey, setCapturingKey] = useState(false);
   const [sequenceModalOpen, setSequenceModalOpen] = useState(false);
+  const [confirmClearAllOpen, setConfirmClearAllOpen] = useState(false);
   const [learningBackTrigger, setLearningBackTrigger] = useState<
     "back_left" | "back_right" | null
   >(null);
@@ -75,6 +80,7 @@ export const App: React.FC = () => {
       try {
         const data = await invoke<BootstrapPayload>("get_bootstrap");
         if (!mounted) return;
+        setAppVersion(data.appVersion || "1.0.1");
         setStore(data.store);
         setMappingActive(data.mappingActive);
         setPermission(data.permission);
@@ -403,11 +409,52 @@ export const App: React.FC = () => {
 
   const handleClearAllBindings = async () => {
     if (!activeProfile) return;
-    if (!window.confirm(`确定清空「${activeProfile.name}」的全部按键映射吗？`)) return;
+    setConfirmClearAllOpen(false);
     try {
       const next = await invoke<ProfilesStore>("reset_active_profile_bindings");
       setStore(next);
       showToast("ok", "已清空当前配置的全部映射");
+    } catch (err) {
+      showToast("error", String(err));
+    }
+  };
+
+  const handleExportProfiles = async () => {
+    try {
+      const savedPath = await invoke<string>("export_profiles_to_desktop");
+      const fileName = savedPath.split("/").pop() ?? savedPath;
+      showToast("ok", `已导出到桌面：${fileName}`);
+    } catch (err) {
+      showToast("error", `导出失败：${String(err)}`);
+    }
+  };
+
+  const handleImportProfiles = async (rawJson: string) => {
+    try {
+      const next = await invoke<ProfilesStore>("import_profiles_json", { rawJson });
+      setStore(next);
+      showToast("ok", `已成功导入 ${next.profiles.length} 套配置与背键暗号`);
+    } catch (err) {
+      showToast("error", `导入失败：${String(err)}`);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const res = await invoke<UpdateCheckResult>("check_for_updates");
+      setUpdateResult(res);
+    } catch (err) {
+      showToast("error", String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleOpenReleaseUrl = async (url: string) => {
+    try {
+      await invoke("open_release_url", { url });
     } catch (err) {
       showToast("error", String(err));
     }
@@ -433,7 +480,18 @@ export const App: React.FC = () => {
     <div className="app-shell">
       <header className="top-bar">
         <div className="brand-block">
-          <div className="brand-title">大帅映射</div>
+          <div className="brand-title">
+            大帅映射 <span className="version-badge">v{appVersion}</span>
+            <button
+              type="button"
+              className="btn-update-mini"
+              disabled={checkingUpdate}
+              title="手动向 GitHub Releases 检查是否有新版本（平时不联网）"
+              onClick={() => void handleCheckUpdate()}
+            >
+              {checkingUpdate ? "检查中…" : "检查更新"}
+            </button>
+          </div>
           <div
             className={`conn-pill ${live.controller.connected ? "is-online" : "is-offline"}`}
           >
@@ -452,6 +510,8 @@ export const App: React.FC = () => {
             onCreate={handleCreateProfile}
             onRename={handleRenameProfile}
             onDelete={handleDeleteProfile}
+            onExport={handleExportProfiles}
+            onImport={handleImportProfiles}
           />
         )}
 
@@ -880,7 +940,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   className="btn-link danger"
-                  onClick={() => void handleClearAllBindings()}
+                  onClick={() => setConfirmClearAllOpen(true)}
                 >
                   全部清空
                 </button>
@@ -943,6 +1003,72 @@ export const App: React.FC = () => {
             await saveBinding(selectedControl, binding);
           }}
         />
+      )}
+
+      {confirmClearAllOpen && activeProfile && (
+        <div className="modal-backdrop" onClick={() => setConfirmClearAllOpen(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3>确认清空全部按键映射</h3>
+            <p className="muted" style={{ fontSize: 13, lineHeight: 1.5 }}>
+              确定清空配置文件「<strong>{activeProfile.name}</strong>」里的全部按键映射吗？
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-subtle"
+                onClick={() => setConfirmClearAllOpen(false)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-power is-running"
+                style={{ minWidth: 80, padding: "7px 14px", fontSize: 13 }}
+                onClick={() => void handleClearAllBindings()}
+              >
+                确认清空
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {updateResult && (
+        <div className="modal-backdrop" onClick={() => setUpdateResult(null)}>
+          <div className="modal-card update-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>{updateResult.hasUpdate ? "🎉 发现新版本" : "检查更新"}</h3>
+            <p className="update-summary">{updateResult.message}</p>
+            <div className="update-meta-row">
+              <span>当前版本：v{updateResult.currentVersion}</span>
+              {updateResult.latestVersion && (
+                <span>最新版本：{updateResult.latestVersion}</span>
+              )}
+            </div>
+            {updateResult.releaseNotes && (
+              <div className="update-notes">{updateResult.releaseNotes}</div>
+            )}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-subtle"
+                onClick={() => setUpdateResult(null)}
+              >
+                关闭
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  const url = updateResult.releaseUrl;
+                  setUpdateResult(null);
+                  void handleOpenReleaseUrl(url);
+                }}
+              >
+                {updateResult.hasUpdate ? "前往 GitHub 下载新版" : "打开 GitHub Releases"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {toast && <div className={`toast toast-${toast.type}`}>{toast.text}</div>}

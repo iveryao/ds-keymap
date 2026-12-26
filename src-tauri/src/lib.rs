@@ -5,11 +5,12 @@ mod platform;
 use crate::core::audit::AuditLog;
 use crate::core::mapper::{spawn_macro_sequence, MappingEngine};
 use crate::core::storage::{
-    build_default_profile, load_or_init_store, now_unix_secs, resolve_data_dir, save_store,
+    build_default_profile, load_or_init_store, now_unix_secs, parse_and_validate_store_json,
+    resolve_data_dir, save_store,
 };
 use crate::models::{
     AuditEntry, BootstrapPayload, ControlId, KeyBinding, LiveControllerState, MappingProfile,
-    PermissionStatus, ProfilesStore,
+    PermissionStatus, ProfilesStore, UpdateCheckResult,
 };
 use crate::platform::{
     check_permissions, create_key_output_backend, open_permission_settings, start_gamepad_listener,
@@ -130,6 +131,7 @@ fn get_bootstrap(state: State<'_, Arc<AppRuntime>>) -> Result<BootstrapPayload, 
         (engine.is_active(), engine.current_live_state())
     };
     Ok(BootstrapPayload {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
         store,
         mapping_active,
         permission: check_permissions(),
@@ -504,6 +506,206 @@ fn update_back_trigger(
 }
 
 #[tauri::command]
+fn export_profiles_to_desktop(
+    app: AppHandle,
+    state: State<'_, Arc<AppRuntime>>,
+) -> Result<String, String> {
+    let store = state
+        .store
+        .lock()
+        .map_err(|_| "配置状态锁异常".to_string())?
+        .clone();
+    let payload =
+        serde_json::to_string_pretty(&store).map_err(|e| format!("序列化配置失败: {e}"))?;
+
+    let target_dir = app
+        .path()
+        .desktop_dir()
+        .unwrap_or_else(|_| state.data_dir.clone());
+    std::fs::create_dir_all(&target_dir).map_err(|e| format!("无法访问导出目录: {e}"))?;
+
+    let file_name = "大帅映射-配置备份.json";
+    let dest = target_dir.join(file_name);
+    let tmp = target_dir.join(".ds-keymap-export.tmp");
+    std::fs::write(&tmp, payload.as_bytes()).map_err(|e| format!("写入导出文件失败: {e}"))?;
+    std::fs::rename(&tmp, &dest).map_err(|e| format!("保存导出文件失败: {e}"))?;
+
+    state
+        .audit
+        .record("profile", "info", "已一键导出配置备份到桌面");
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn import_profiles_json(
+    raw_json: String,
+    state: State<'_, Arc<AppRuntime>>,
+) -> Result<ProfilesStore, String> {
+    let imported = parse_and_validate_store_json(&raw_json)?;
+    let updated = {
+        let mut store = state
+            .store
+            .lock()
+            .map_err(|_| "配置状态锁异常".to_string())?;
+        save_store(&state.data_dir, &imported)?;
+        *store = imported;
+        store.clone()
+    };
+    let _ = state.sync_engine_with_active();
+    state.audit.record(
+        "profile",
+        "info",
+        format!("已导入配置备份（共 {} 套配置）", updated.profiles.len()),
+    );
+    Ok(updated)
+}
+
+const GITHUB_RELEASES_API: &str =
+    "https://api.github.com/repos/iveryao/ds-keymap/releases/latest";
+const GITHUB_RELEASES_PAGE: &str = "https://github.com/iveryao/ds-keymap/releases";
+
+fn parse_semver(v: &str) -> (u32, u32, u32) {
+    let trimmed = v.trim().trim_start_matches(['v', 'V']);
+    let core = trimmed.split('-').next().unwrap_or(trimmed);
+    let mut parts = core.split('.').map(|s| s.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[tauri::command]
+fn check_for_updates(state: State<'_, Arc<AppRuntime>>) -> Result<UpdateCheckResult, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    state
+        .audit
+        .record("updater", "info", "用户手动发起 GitHub 版本检查");
+
+    let curl_bin = if cfg!(target_os = "windows") {
+        "curl.exe"
+    } else {
+        "/usr/bin/curl"
+    };
+
+    let output = std::process::Command::new(curl_bin)
+        .args([
+            "-sS",
+            "-L",
+            "--max-time",
+            "8",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            &format!("User-Agent: ds-keymap/{current}"),
+            "-w",
+            "\n%{http_code}",
+            GITHUB_RELEASES_API,
+        ])
+        .output()
+        .map_err(|e| format!("无法发起更新检查：{e}"))?;
+
+    if !output.status.success() {
+        return Ok(UpdateCheckResult {
+            current_version: current,
+            latest_version: None,
+            has_update: false,
+            release_url: GITHUB_RELEASES_PAGE.to_string(),
+            release_notes: String::new(),
+            message: "暂时无法连接 GitHub（请检查网络或代理后重试）。".to_string(),
+        });
+    }
+
+    let full = String::from_utf8_lossy(&output.stdout);
+    let (body, status_str) = full.rsplit_once('\n').unwrap_or((full.as_ref(), "0"));
+    let status: u16 = status_str.trim().parse().unwrap_or(0);
+
+    if status == 404 {
+        return Ok(UpdateCheckResult {
+            current_version: current,
+            latest_version: None,
+            has_update: false,
+            release_url: GITHUB_RELEASES_PAGE.to_string(),
+            release_notes: String::new(),
+            message: "暂未在 GitHub Releases 检测到公开版本（若仓库当前为私有或尚未发布首个 Release，公开并发布后即可自动检测）。".to_string(),
+        });
+    }
+
+    if status != 200 {
+        return Ok(UpdateCheckResult {
+            current_version: current,
+            latest_version: None,
+            has_update: false,
+            release_url: GITHUB_RELEASES_PAGE.to_string(),
+            release_notes: String::new(),
+            message: format!("GitHub 接口返回状态 {status}，请稍后再试。"),
+        });
+    }
+
+    let json: serde_json::Value = serde_json::from_str(body)
+        .map_err(|e| format!("解析 GitHub 发布信息失败：{e}"))?;
+    let tag = json
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let html_url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .filter(|u| u.starts_with("https://github.com/iveryao/ds-keymap"))
+        .unwrap_or(GITHUB_RELEASES_PAGE)
+        .to_string();
+    let notes = json
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .chars()
+        .take(1500)
+        .collect::<String>();
+
+    let has_update = !tag.is_empty() && parse_semver(&tag) > parse_semver(&current);
+    let message = if has_update {
+        format!("发现新版本 {tag}（当前版本 v{current}）！")
+    } else if tag.is_empty() {
+        "未读取到远端版本号，可前往 GitHub Releases 页面查看。".to_string()
+    } else {
+        format!("当前已是最新版本（v{current}）。")
+    };
+
+    Ok(UpdateCheckResult {
+        current_version: current,
+        latest_version: if tag.is_empty() { None } else { Some(tag) },
+        has_update,
+        release_url: html_url,
+        release_notes: notes,
+        message,
+    })
+}
+
+#[tauri::command]
+fn open_release_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/iveryao/ds-keymap") {
+        return Err("仅允许打开大帅映射官方 GitHub 仓库页面".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("打开浏览器失败：{e}"))?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| format!("打开浏览器失败：{e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn get_audit_logs(state: State<'_, Arc<AppRuntime>>) -> Vec<AuditEntry> {
     state.audit.snapshot()
 }
@@ -591,6 +793,10 @@ pub fn run() {
             reset_active_profile_bindings,
             set_back_trigger_learning,
             update_back_trigger,
+            export_profiles_to_desktop,
+            import_profiles_json,
+            check_for_updates,
+            open_release_url,
             get_audit_logs
         ])
         .build(tauri::generate_context!())

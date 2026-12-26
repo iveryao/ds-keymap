@@ -49,7 +49,9 @@
   - 新增可视化「动作序列（宏）编辑器」与鼠标左/右/中键模拟（支持键盘/鼠标多步点按/按下/抬起与精确毫秒延迟，支持随时中断并防卡键释放）；
   - 升级 macOS 授权调用标准 `AXIsProcessTrustedWithOptions`，新增 `/Applications/大帅映射.app` 固定部署脚本（[install-macos-app.sh](scripts/install-macos-app.sh)）与本机固定证书签名支持；
   - 完成全仓权限与隐私审计（零联网、零摄像头/麦克风/录屏等私密权限），更换 1024×1024 满铺高清跨端图标集（`.icns` + `.ico` + PNG），并将应用显示名定为「大帅映射」（项目目录与仓库名按铁律保持 `ds-keymap`）；
-  - 重写开源对外展示版 `README.md`，新增面向其他 Mac 用户的安装与使用说明 `docs/MACOS_INSTALL_GUIDE.md`，准备里程碑 Commit & Push。
+  - 重写开源对外展示版 `README.md`，新增面向其他 Mac 用户的安装与使用说明 `docs/MACOS_INSTALL_GUIDE.md`，已完成第 1 阶段 Commit & Push（`a94dff0`）；
+  - 新增配置「一键导出到桌面」与「校验导入（含 Schema 校验与 1MB 大小限制、覆盖前确认）」功能，满足多台 Mac 间快速备份迁移；版本号升级至 `v1.0.1` 并在主界面展示版本徽章；
+  - 新增手动「检查更新」功能（默认离线不主动联网，仅点击按钮时只读查询 GitHub Releases 公开接口并按 URL 白名单跳转下载页）。
 
 ## 【当前配置与本地映射方案说明（严禁写明文密钥/Token）】
 
@@ -93,6 +95,7 @@
   2. **电量字段不可强依赖**：`GCController.battery` 实测返回 `level=0.0, state=-1`（未知），虽 HID 层有 `ReportID=4` 电量通道，但 UI 需做好“电量未知”降级显示。
   3. **后台事件监听与设备共存**：使用 `GameController` 时必须开启 `GCController.shouldMonitorBackgroundEvents = true` 才能在切后台后继续接收输入；系统内 `WindowServer` 与第三方外设驱动（如 `logioptionsplus_`）会以非独占模式监听同一 HID 设备，开发时默认非独占读取，仅在用户勾选“屏蔽手柄原生信号”且启动映射时按需尝试 `kIOHIDOptionsTypeSeizeDevice`（失败则优雅回退）。
   4. **盖世小鸡启明星 2 蓝牙 Xbox 模式背键（L4/R4）特性**：在蓝牙 Xbox 模拟模式下（`0x045E/0x02E0`），L4/R4 不发送独立 HID 背键码，而是走手柄机身硬件宏/按键克隆（空背键不发包、已录宏背键会直接回放宏序列）；可在手柄机身通过 `M + 背键`（白灯慢闪后再按一次该背键）清空旧宏或克隆其他键。软件仍预留 L4/R4 入口并兼容支持独立背键 HID 位的手柄。
+  5. **Tauri v2 macOS WKWebView `window.confirm/alert` 静默取消陷阱**：macOS WKWebView 默认未挂载 JS 原生 confirm/alert 面板，调用 `window.confirm()` 会直接静默返回 `false` 导致导入/删除操作无反应；已全仓替换为应用内 React 确认弹窗，彻底规避跨平台原生 JS 弹窗差异。
 
 ## 【下一步待办】
 

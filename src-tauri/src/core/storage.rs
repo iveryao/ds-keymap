@@ -274,6 +274,17 @@ pub fn load_or_init_store(data_dir: &Path) -> Result<ProfilesStore, String> {
     Ok(store)
 }
 
+pub fn parse_and_validate_store_json(raw: &str) -> Result<ProfilesStore, String> {
+    if raw.len() as u64 > MAX_PROFILES_FILE_BYTES {
+        return Err("导入文件体积超过 1MB 上限，已拒绝导入".to_string());
+    }
+    let mut store: ProfilesStore =
+        serde_json::from_str(raw).map_err(|e| format!("导入文件 JSON 格式无效: {e}"))?;
+    store.back_triggers_initialized = true;
+    validate_store(&mut store)?;
+    Ok(store)
+}
+
 pub fn save_store(data_dir: &Path, store: &ProfilesStore) -> Result<(), String> {
     let mut validated = store.clone();
     validate_store(&mut validated)?;

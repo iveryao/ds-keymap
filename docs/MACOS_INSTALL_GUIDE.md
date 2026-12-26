@@ -68,24 +68,20 @@
 
 ---
 
-## 五、迁移自己的键位配置到另一台 Mac
+## 五、一键备份与迁移配置到另一台 Mac
 
-你的所有配置文件、动作序列和背键暗号都保存在本机独立文件中：
+**推荐方式（软件内一键操作，最简单）：**
+1. 在原 Mac 上打开 **大帅映射**，点击顶部配置栏的 **「导出」**，软件会自动把全部配置、动作序列与背键暗号保存到桌面：`大帅映射-配置备份.json`。
+2. 把这个 `.json` 文件隔空投送（AirDrop）或发到另一台 Mac。
+3. 在另一台 Mac 上打开 **大帅映射**，点击顶部 **「导入」**，选中这个 `.json` 文件确认即可立即生效（软件会自动校验格式与文件大小，安全防错）。
 
-```text
-~/Library/Application Support/com.iveryao.dskeymap/profiles.json
-```
-
-**迁移步骤**：
-1. 在原 Mac 上打开访达，按快捷键 `Command + Shift + G`，输入上面的文件夹路径 `~/Library/Application Support/com.iveryao.dskeymap/` 并回车；
-2. 复制里面的 `profiles.json` 文件；
-3. 将它放到另一台 Mac 的相同路径下，重启 **大帅映射** 即可无缝恢复全部配置。
+> 底层本地文件位置（备用手动迁移）：`~/Library/Application Support/com.iveryao.dskeymap/profiles.json`
 
 ---
 
 ## 六、隐私安全与卸载说明
 
-- **完全离线运行**：软件不会联网、不会上传任何按键或设备数据，也不请求摄像头、麦克风、录屏、相册等任何无关权限。
+- **默认离线、零遥测**：软件不会在后台联网、不会上传任何按键或设备数据，也不请求摄像头、麦克风、录屏、相册等任何无关权限；仅当你主动点击顶部 **「检查更新」** 时才会查询一次 GitHub 公开最新版本。
 - **干净卸载**：
   1. 退出 **大帅映射**，把 `/Applications/大帅映射.app` 拖入废纸篓；
   2. 如需彻底清除配置，删除 `~/Library/Application Support/com.iveryao.dskeymap/` 目录；

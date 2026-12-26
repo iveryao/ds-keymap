@@ -1,6 +1,6 @@
 [package]
 name = "ds-keymap"
-version = "0.1.0"
+version = "1.0.1"
 description = "跨平台手柄全局键鼠映射工具"
 authors = ["ds-keymap"]
 edition = "2021"
