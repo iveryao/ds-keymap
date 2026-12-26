@@ -33,3 +33,6 @@ else
 fi
 
 echo "已部署至：$DEST_APP"
+
+# 清理编译目录里的临时 .app，避免 macOS 聚焦搜索和 App 抽屉显示两个重复图标
+rm -rf "$SRC_APP"

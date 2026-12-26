@@ -422,7 +422,7 @@ export const App: React.FC = () => {
   const handleExportProfiles = async () => {
     try {
       const savedPath = await invoke<string>("export_profiles_to_desktop");
-      const fileName = savedPath.split("/").pop() ?? savedPath;
+      const fileName = savedPath.split(/[\\/]/).pop() ?? savedPath;
       showToast("ok", `已导出到桌面：${fileName}`);
     } catch (err) {
       showToast("error", `导出失败：${String(err)}`);

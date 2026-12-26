@@ -112,12 +112,23 @@ const SUPPORTED_KEYS: Record<string, string> = {
   ShiftRight: "⇧",
 };
 
-const MOD_SYMBOLS: Record<Modifier, string> = {
-  meta: "⌘",
-  ctrl: "⌃",
-  alt: "⌥",
-  shift: "⇧",
-};
+const IS_MAC =
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+
+const MOD_SYMBOLS: Record<Modifier, string> = IS_MAC
+  ? {
+      meta: "⌘",
+      ctrl: "⌃",
+      alt: "⌥",
+      shift: "⇧",
+    }
+  : {
+      meta: "Win+",
+      ctrl: "Ctrl+",
+      alt: "Alt+",
+      shift: "Shift+",
+    };
 
 export function isModifierCode(code: string): boolean {
   return MODIFIER_CODES.has(code);
@@ -131,10 +142,19 @@ export function keyboardEventToBinding(e: KeyboardEvent): KeyBinding | null {
 
   // Standalone modifier key pressed directly
   if (MODIFIER_CODES.has(e.code)) {
+    const standaloneLabel = IS_MAC
+      ? keyLabel
+      : e.code.startsWith("Meta")
+        ? "Win"
+        : e.code.startsWith("Control")
+          ? "Ctrl"
+          : e.code.startsWith("Alt")
+            ? "Alt"
+            : "Shift";
     return {
       key: e.code,
       modifiers: [],
-      label: keyLabel,
+      label: standaloneLabel,
     };
   }
 

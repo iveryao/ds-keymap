@@ -41,7 +41,7 @@
 | :--- | :--- | :--- | :--- |
 | **macOS ARM64**（Apple Silicon） | 原生 `IOKit HID` | 原生 `CoreGraphics CGEvent` | **已真机联调通过** |
 | **macOS Intel**（x86_64） | 共用 macOS 适配层 | 共用 macOS 适配层 | 待实机测试 |
-| **Windows x64** | 分层预留（XInput / DirectInput / HID / GameInput） | 分层预留（`SendInput`） | 架构预留（待测） |
+| **Windows x64** | 原生 `XInput`（动态加载，预留 DirectInput / HID / GameInput） | 原生免驱 `SendInput` | 已完成适配与云端编译（**待真机实测**） |
 | **Windows ARM64** | 分层预留 | 分层预留 | 待评估 / 待测 |
 
 > 说明：项目严格区分已实测平台与预留平台，未经真机验证的平台均明确标注“待测”。

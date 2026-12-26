@@ -15,7 +15,7 @@
 | :--- | :--- | :--- | :--- |
 | **macOS ARM64**（Apple Silicon） | 核心（本机真机联调） | IOKit HID / GameController；键鼠模拟需 Accessibility 与 Input Monitoring 权限 | 待开发（本机为 Mac Studio M4 Max，具备真机联调条件） |
 | **macOS Intel**（x86_64） | 兼顾 | 与 ARM64 共用 macOS 适配层，打包需关注 x86_64 / Universal2 产物与依赖兼容 | 待测（本机无真机，代码做架构预留，未实测前不宣称通过） |
-| **Windows x64** | 优先 | 需分层兼容 XInput / DirectInput / HID / GameInput，以及 SendInput 与可选虚拟设备驱动差异 | 待测（代码做平台分层预留，未实测前不宣称通过） |
+| **Windows x64** | 优先 | 需分层兼容 XInput / DirectInput / HID / GameInput，以及 SendInput 与可选虚拟设备驱动差异 | 已完成 XInput + SendInput 代码适配与 GitHub Actions 云端自动打包（待 Windows 真机实测） |
 | **Windows ARM64** | 预留评估 | 需评估原生依赖、驱动签名与 x64 模拟层兼容边界 | 待评估 / 待测 |
 
 ## 【技术栈与依赖】
@@ -23,10 +23,10 @@
 - **跨端应用框架**：Tauri 2（`tauri 2` + `React 19` + `TypeScript` + `Vite 6`，发布构建默认关闭 `sourcemap` 与调试符号）
 - **手柄输入 API / 协议层**：按平台抽离统一抽象层（`src-tauri/src/platform/`）
   - macOS（已落地）：原生 `IOKit HID` + `CoreFoundation` FFI（`src-tauri/src/platform/macos/hid.rs`），非独占后台监听，支持热插拔与 Xbox `PID 0x02E0` / 新版 Xbox / 通用 HID 手柄
-  - Windows（分层预留，待测）：`src-tauri/src/platform/windows/mod.rs`（预留 XInput / DirectInput / Raw HID / GameInput 接入点）
+  - Windows（已实现代码，待真机实测）：`src-tauri/src/platform/windows/gamepad.rs`（动态加载系统 `xinput1_4.dll` / `xinput9_1_0.dll`，支持 `XInputGetStateEx` 西瓜键降级，预留 DirectInput / Raw HID / GameInput 扩展点）
 - **键鼠 / 虚拟设备模拟方案**：按平台抽离输出层（`KeyOutputBackend` trait）
-  - macOS（已落地）：原生 `CoreGraphics CGEvent` 键盘与组合键注入（`src-tauri/src/platform/macos/input_sim.rs`），配套辅助功能权限检测（`AXIsProcessTrusted`）与一键打开系统设置
-  - Windows（分层预留，待测）：预留免驱 `SendInput` 接入点，暂未引入虚拟驱动
+  - macOS（已落地）：原生 `CoreGraphics CGEvent` 键盘、组合键与鼠标左/右/中键注入（`src-tauri/src/platform/macos/input_sim.rs`），配套辅助功能权限检测（`AXIsProcessTrusted`）与一键打开系统设置
+  - Windows（已实现代码，待真机实测）：`src-tauri/src/platform/windows/input_sim.rs`（基于免驱 Win32 `SendInput` 注入键盘/组合键/鼠标点击，不静默提权、不引入虚拟驱动）
 - **依赖与锁文件**：前端依赖见 `package.json` / `package-lock.json`，Rust 依赖见 `src-tauri/Cargo.toml` / `src-tauri/Cargo.lock`（本机工具链：Rust `1.101.0`、Node.js `v22.24.0`）
 
 ## 【已完成事项】
@@ -51,7 +51,8 @@
   - 完成全仓权限与隐私审计（零联网、零摄像头/麦克风/录屏等私密权限），更换 1024×1024 满铺高清跨端图标集（`.icns` + `.ico` + PNG），并将应用显示名定为「大帅映射」（项目目录与仓库名按铁律保持 `ds-keymap`）；
   - 重写开源对外展示版 `README.md`，新增面向其他 Mac 用户的安装与使用说明 `docs/MACOS_INSTALL_GUIDE.md`，已完成第 1 阶段 Commit & Push（`a94dff0`）；
   - 新增配置「一键导出到桌面」与「校验导入（含 Schema 校验与 1MB 大小限制、覆盖前确认）」功能，满足多台 Mac 间快速备份迁移；版本号升级至 `v1.0.1` 并在主界面展示版本徽章；
-  - 新增手动「检查更新」功能（默认离线不主动联网，仅点击按钮时只读查询 GitHub Releases 公开接口并按 URL 白名单跳转下载页）。
+  - 新增手动「检查更新」功能（默认离线不主动联网，仅点击按钮时只读查询 GitHub Releases 公开接口并按 URL 白名单跳转下载页）；
+  - 完成 Windows x64 原生适配代码（XInput 手柄读取 + Win32 `SendInput` 全局键鼠模拟 + 无黑框更新检查 + Windows 键帽显示适配）并配置 GitHub Actions 云端自动编译打包 `.exe` 流水线（`.github/workflows/build-windows.yml`），明确标注**待 Windows 真机实测**。
 
 ## 【当前配置与本地映射方案说明（严禁写明文密钥/Token）】
 

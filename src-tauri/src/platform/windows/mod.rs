@@ -1,43 +1,26 @@
-//! Windows 平台适配层（预留骨架，待 Windows x64 / ARM64 真机实测）
+//! Windows 平台适配层（优先兼容 Windows x64，预留 Windows ARM64 兼容评估）
 //!
-//! 规划实现范围：
-//! - 输入协议层：按平台抽象对接 XInput / DirectInput / Raw HID / GameInput；
-//! - 输出模拟层：优先使用免驱系统 API `SendInput` 注入全局键鼠事件；
-//!   若后续扩展虚拟手柄驱动（如 ViGEm），须明确触发条件、管理员权限提示与完整卸载步骤。
+//! 当前实现：
+//! - 输入协议层（`gamepad.rs`）：通过动态加载系统自带 `xinput1_4.dll` / `xinput9_1_0.dll` 读取 Xbox / XInput 手柄
+//!   （支持含 Guide 西瓜键的 `XInputGetStateEx`，失败自动降级标准 `XInputGetState`），并为 DirectInput / Raw HID / GameInput 预留扩展点；
+//! - 输出模拟层（`input_sim.rs`）：基于免驱 Win32 `SendInput` 注入全局键盘按键、修饰组合键与鼠标左/右/中键；
+//! - 权限策略：不静默提权、不安装虚拟驱动；普通软件与大多数游戏免管理员权限生效，仅目标窗口以管理员身份运行时需用户主动按提示提权。
 //!
-//! 注意：本模块尚未在真实 Windows 设备上进行实测，遵循项目规范明确标注为「待测」。
+//! 状态标注：当前代码待 Windows x64 / ARM64 真机实测验证，未实测前不宣称已全部通过。
+
+pub mod gamepad;
+pub mod input_sim;
 
 use crate::core::mapper::RawGamepadSnapshot;
-use crate::models::{KeyBinding, PermissionStatus};
-use crate::platform::KeyOutputBackend;
+use crate::models::PermissionStatus;
 
-pub struct WindowsKeyOutput;
-
-impl WindowsKeyOutput {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl KeyOutputBackend for WindowsKeyOutput {
-    fn key_down(&mut self, _binding: &KeyBinding) {
-        // TODO(Windows x64/ARM64 待实测): 对接 Win32 SendInput KEYBDINPUT 按下事件
-    }
-
-    fn key_up(&mut self, _binding: &KeyBinding) {
-        // TODO(Windows x64/ARM64 待实测): 对接 Win32 SendInput KEYBDINPUT 抬起事件
-    }
-
-    fn release_all_modifiers(&mut self) {
-        // TODO(Windows x64/ARM64 待实测): 释放所有挂起的修饰键
-    }
-}
+pub use input_sim::WindowsKeyOutput;
 
 pub fn check_permissions() -> PermissionStatus {
     PermissionStatus {
         accessibility_granted: true,
         platform: format!("windows-{}", std::env::consts::ARCH),
-        hint: "Windows 平台适配器处于分层预留阶段（待真机实测）：普通窗口通过 SendInput 无需管理员权限，若目标为管理员权限窗口则需按需说明提权条件。".to_string(),
+        hint: "Windows 端默认免驱免管理员权限即可向普通软件发送键鼠映射；若目标游戏以“管理员身份”运行，可右键以管理员身份运行大帅映射（Windows x64 待真机实测）。".to_string(),
     }
 }
 
@@ -45,9 +28,9 @@ pub fn open_permission_settings() -> Result<(), String> {
     Ok(())
 }
 
-pub fn start_gamepad_listener<F>(_on_snapshot: F)
+pub fn start_gamepad_listener<F>(on_snapshot: F)
 where
     F: Fn(RawGamepadSnapshot) + Send + Sync + 'static,
 {
-    // TODO(Windows x64/ARM64 待实测): 接入 XInput / DirectInput / HID / GameInput 监听线程
+    gamepad::start_xinput_listener(on_snapshot);
 }

@@ -588,22 +588,27 @@ fn check_for_updates(state: State<'_, Arc<AppRuntime>>) -> Result<UpdateCheckRes
         "/usr/bin/curl"
     };
 
-    let output = std::process::Command::new(curl_bin)
-        .args([
-            "-sS",
-            "-L",
-            "--max-time",
-            "8",
-            "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
-            &format!("User-Agent: ds-keymap/{current}"),
-            "-w",
-            "\n%{http_code}",
-            GITHUB_RELEASES_API,
-        ])
-        .output()
-        .map_err(|e| format!("无法发起更新检查：{e}"))?;
+    let mut cmd = std::process::Command::new(curl_bin);
+    cmd.args([
+        "-sS",
+        "-L",
+        "--max-time",
+        "8",
+        "-H",
+        "Accept: application/vnd.github+json",
+        "-H",
+        &format!("User-Agent: ds-keymap/{current}"),
+        "-w",
+        "\n%{http_code}",
+        GITHUB_RELEASES_API,
+    ]);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+
+    let output = cmd.output().map_err(|e| format!("无法发起更新检查：{e}"))?;
 
     if !output.status.success() {
         return Ok(UpdateCheckResult {
@@ -697,8 +702,10 @@ fn open_release_url(url: String) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
         std::process::Command::new("cmd")
             .args(["/C", "start", "", &url])
+            .creation_flags(0x0800_0000)
             .spawn()
             .map_err(|e| format!("打开浏览器失败：{e}"))?;
     }
