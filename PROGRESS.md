@@ -20,38 +20,64 @@
 
 ## 【技术栈与依赖】
 
-当前处于项目骨架初始化阶段，具体选型待与用户确认后落地：
-
-- **跨端应用框架**：待定（后续确认，如 Tauri / Electron / 原生跨端核心等）
-- **手柄输入 API / 协议层**：规划按平台抽离统一抽象层
-  - macOS：IOKit HID / GameController（待选型）
-  - Windows：XInput / DirectInput / Raw HID / GameInput（接口预留）
-- **键鼠 / 虚拟设备模拟方案**：规划按平台抽离输出层
-  - macOS：CGEvent 等系统事件注入（配合最小权限引导）
-  - Windows：SendInput（基础键鼠模拟），虚拟手柄驱动方案按需评估并在触发前给出权限与卸载说明
-- **当前已安装依赖**：无（引入后同步更新本节与锁文件）
+- **跨端应用框架**：Tauri 2（`tauri 2` + `React 19` + `TypeScript` + `Vite 6`，发布构建默认关闭 `sourcemap` 与调试符号）
+- **手柄输入 API / 协议层**：按平台抽离统一抽象层（`src-tauri/src/platform/`）
+  - macOS（已落地）：原生 `IOKit HID` + `CoreFoundation` FFI（`src-tauri/src/platform/macos/hid.rs`），非独占后台监听，支持热插拔与 Xbox `PID 0x02E0` / 新版 Xbox / 通用 HID 手柄
+  - Windows（分层预留，待测）：`src-tauri/src/platform/windows/mod.rs`（预留 XInput / DirectInput / Raw HID / GameInput 接入点）
+- **键鼠 / 虚拟设备模拟方案**：按平台抽离输出层（`KeyOutputBackend` trait）
+  - macOS（已落地）：原生 `CoreGraphics CGEvent` 键盘与组合键注入（`src-tauri/src/platform/macos/input_sim.rs`），配套辅助功能权限检测（`AXIsProcessTrusted`）与一键打开系统设置
+  - Windows（分层预留，待测）：预留免驱 `SendInput` 接入点，暂未引入虚拟驱动
+- **依赖与锁文件**：前端依赖见 `package.json` / `package-lock.json`，Rust 依赖见 `src-tauri/Cargo.toml` / `src-tauri/Cargo.lock`（本机工具链：Rust `1.101.0`、Node.js `v22.24.0`）
 
 ## 【已完成事项】
 
 - **2026-12-26**：在 `~/Documents/ds-keymap` 创建项目目录，完成基线文档与规范文件初始化（`GEMINI.md`、`PROGRESS.md`、`.gitignore`、`README.md`、`.env.example`），统一 UTF-8 编码与 LF 换行。
 - **2026-12-26**：初始化本地 Git 仓库（默认分支 `main`），确认 `.gitignore` 生效并完成首次提交（`chore: 初始化项目骨架`）。
+- **2026-12-26**：完成 GitHub 私有仓库 `iveryao/ds-keymap` 绑定并推送 `main` 分支（已核验远端 commit `0343692` 与本地一致）。
+- **2026-12-26**：完成本机蓝牙手柄（`Xbox Wireless Controller`，VID `0x045E` / PID `0x02E0`）实机探测，验证 macOS `IOKit HID` 与 `GameController` 双链路均可完整识别，并归档硬件参数。
+- **2026-12-26**：完成第 1 阶段（MVP）核心开发：
+  - 本机安装 Rust `1.101.0` 与 Node.js `v22.24.0`，搭建 Tauri 2 + React/TS 跨平台项目骨架；
+  - 落地 macOS 原生 `IOKit HID` 监听、`CGEvent` 全局键盘/组合键注入、`AXIsProcessTrusted` 权限检测与一键跳转系统设置，以及 Windows 平台分层预留骨架；
+  - 落地本地独立多配置文件存储（含默认配置、切换/新建/另存/重命名/删除、1MB 大小与 Schema 校验、原子写入）、防卡键自动释放逻辑；
+  - 落地扁平化 Xbox 手柄 SVG 实时亮灯界面、按手柄键自动选中与键盘录键交互、顶部显式“启动映射 / 停止映射”开关。
+- **2026-12-26**：真机联调迭代升级：
+  - 确认实测手柄为 **盖世小鸡启明星 2（GameSir Nova 2 Lite）**（蓝牙 Xbox 模式），归档其 L4/R4 背键硬件宏特性；
+  - 界面在手柄图正下方新增「背面按键（左背键 L4 / 右背键 R4）」扁平栏，底层同步兼容 HID 扩展背键位（Button 11/12 或 16/17）；
+  - 新增「设为空（禁用）」映射（`__NONE__`）与可选「屏蔽手柄原生信号（macOS 独占拦截，失败自动降级）」开关；
+  - 新增「实时动作监视条」（按顺序可视化展示 `M + 背键` 等硬件宏回放序列）与「背键暗号识别」（支持为 L4/R4 录制冷门组合键暗号并跨配置保存，按背键直接点亮 L4/R4 且自动吞掉原始单键不误触）；
+  - 预填 L4=`View+L3` / R4=`Menu+R3` 默认暗号并优化两步可视化引导；
+  - 新增可视化「动作序列（宏）编辑器」与鼠标左/右/中键模拟（支持键盘/鼠标多步点按/按下/抬起与精确毫秒延迟，支持随时中断并防卡键释放）；
+  - 升级 macOS 授权调用标准 `AXIsProcessTrustedWithOptions`，新增 `/Applications/大帅映射.app` 固定部署脚本（[install-macos-app.sh](scripts/install-macos-app.sh)）与本机固定证书签名支持；
+  - 完成全仓权限与隐私审计（零联网、零摄像头/麦克风/录屏等私密权限），更换 1024×1024 满铺高清跨端图标集（`.icns` + `.ico` + PNG），并将应用显示名定为「大帅映射」（项目目录与仓库名按铁律保持 `ds-keymap`）；
+  - 重写开源对外展示版 `README.md`，新增面向其他 Mac 用户的安装与使用说明 `docs/MACOS_INSTALL_GUIDE.md`，准备里程碑 Commit & Push。
 
 ## 【当前配置与本地映射方案说明（严禁写明文密钥/Token）】
 
 - **环境变量模板**：见 `.env.example`（仅列出变量名与中文说明，无任何真实值）。本地覆盖使用 `.env`，已由 `.gitignore` 忽略。
 - **用户数据隔离**：键位预设、本地数据库、宏录制与导出文件默认独立存放于项目外或被忽略的本地数据目录（如 `data/`、`presets/*.local.*`），严禁纳入 Git 追踪。
-- **当前映射方案**：尚未进入业务开发，后续将提供固定 Schema 的 JSON 预设结构及一键导出/导入备份机制。
+- **当前映射方案**：已内置默认配置文件（`default` / `默认配置`，含 A→Space、B→Esc、X→Enter、十字键→方向键、左摇杆→WASD），独立存于系统应用数据目录（或 `DS_KEYMAP_DATA_DIR` 指定路径）的 `profiles.json`，不入 Git；支持切换、新建/另存、重命名、删除与全部清空。
+- **本机联调实机手柄档案（已脱敏，不含蓝牙 MAC 明文）**：
+  - **设备名 / 分类**：`Xbox Wireless Controller`（实机型号：**盖世小鸡启明星 2 / GameSir Nova 2 Lite**，蓝牙 Xbox 模式；`GCController` 识别为 `Xbox One` / `extendedGamepad`）
+  - **连接方式与标识**：蓝牙 `HID ACL`；VID `0x045E`（1118，Microsoft）/ PID `0x02E0`（736）；固件 `1.1.11`（`VersionNumber=283`）；`SerialNumber` 可读取蓝牙 MAC 用于多手柄区分；轮询间隔 `8000 μs`（约 `125 Hz`）
+  - **HID 通道详情**：`UsagePage=0x01 / Usage=0x05`（Game Pad）；最大输入包 `16B`、最大输出包 `9B`
+    - 摇杆：4 路 16-bit 轴（`0..65535`，`X/Y` 左摇杆 `0x30/0x31`，`Rx/Ry` 右摇杆 `0x33/0x34`）
+    - 扳机：2 路 10-bit 轴（`0..1023`，`Z` 左扳机 `0x32`，`Rz` 右扳机 `0x35`）
+    - 方向键：4-bit Hat Switch（`Usage 0x39`，值 `1..8` 对应 `0°..315°`）
+    - 按键：`ReportID=1` 含 10 个主按钮（`UsagePage=0x09`，`0x01..0x0A`）；`ReportID=2` 单独上报 Xbox Home 键（`UsagePage=0x01`，`Usage=0x85`）
+    - 电量通道：`ReportID=4`（`UsagePage=0x06`，`Usage=0x20`，8-bit `0..255`）
+    - 震动输出：`ReportID=3`（`UsagePage=0x0F`，9 字节），`CoreHaptics` 支持 4 路独立震动（左/右握把 + 左/右扳机）
+  - **无传感器/灯效**：不支持陀螺仪/加速度计（`hasMotion=false`），不支持灯条控制（`hasLight=false`）
 
 ## 【权限与安全基线落地状态】
 
 - [x] 项目工作铁律、安全与权限基线写入 `GEMINI.md`
 - [x] `.gitignore` 配置完成（覆盖环境变量、密钥证书、构建产物、依赖缓存、本地数据与日志）
-- [ ] macOS Accessibility / Input Monitoring 权限申请时机与降级提示（待开发落地）
-- [ ] Windows 管理员权限与虚拟驱动触发条件/卸载说明（待开发落地）
-- [ ] 外部键位/宏配置导入 Schema 校验与文件大小限制（待开发落地）
-- [ ] 本地脚本/插件路径白名单校验（若后续启用扩展，待开发落地）
-- [ ] 发布构建关闭调试符号、源码映射与敏感日志（待打包脚本落地）
-- [ ] 模块化本地审计日志与一键导出脱敏日志（待开发落地）
+- [x] macOS Accessibility 权限按需检测、一键打开系统设置与未授权降级提示（已落地，未授权仍可亮灯测试与改键）
+- [ ] Windows 管理员权限与虚拟驱动触发条件/卸载说明（Windows 分层已预留，待实机阶段完善）
+- [x] 本地配置文件加载/保存 Schema 校验与 1MB 大小限制（已落地，后续扩展外部文件一键导入导出时复用同一校验器）
+- [ ] 本地脚本/插件路径白名单校验（当前未开放脚本/插件扩展，按需预留）
+- [x] 发布构建关闭调试符号（`Cargo.toml` `debug=false` / `strip=true`）与源码映射（`vite.config.ts` `sourcemap: false`）
+- [x] 模块化内存审计日志（已落地 `core/audit.rs`，一键脱敏文件导出待第 2 阶段补齐）
 
 ## 【关键决策】
 
@@ -62,14 +88,17 @@
 
 ## 【已踩过的坑】
 
-- 暂无（后续在 macOS ARM64 真机联调手柄识别、死区/曲线、映射触发、组合键、冲突回滚及跨平台差异排查中的经验将记录于此）。
+- **macOS 蓝牙 Xbox（PID `0x02E0` / 固件 `1.1.11`）实机特性记录（2026-12-26）**：
+  1. **Xbox Home 键在独立报告通道**：不在主按键 `UsagePage 0x09` 中，而是在 `ReportID=2`（`UsagePage=0x01 / Usage=0x85` System Main Menu）；且系统可能拦截该键拉起游戏/启动台，做映射时需专门兼容。
+  2. **电量字段不可强依赖**：`GCController.battery` 实测返回 `level=0.0, state=-1`（未知），虽 HID 层有 `ReportID=4` 电量通道，但 UI 需做好“电量未知”降级显示。
+  3. **后台事件监听与设备共存**：使用 `GameController` 时必须开启 `GCController.shouldMonitorBackgroundEvents = true` 才能在切后台后继续接收输入；系统内 `WindowServer` 与第三方外设驱动（如 `logioptionsplus_`）会以非独占模式监听同一 HID 设备，开发时默认非独占读取，仅在用户勾选“屏蔽手柄原生信号”且启动映射时按需尝试 `kIOHIDOptionsTypeSeizeDevice`（失败则优雅回退）。
+  4. **盖世小鸡启明星 2 蓝牙 Xbox 模式背键（L4/R4）特性**：在蓝牙 Xbox 模拟模式下（`0x045E/0x02E0`），L4/R4 不发送独立 HID 背键码，而是走手柄机身硬件宏/按键克隆（空背键不发包、已录宏背键会直接回放宏序列）；可在手柄机身通过 `M + 背键`（白灯慢闪后再按一次该背键）清空旧宏或克隆其他键。软件仍预留 L4/R4 入口并兼容支持独立背键 HID 位的手柄。
 
 ## 【下一步待办】
 
-1. 与用户确认跨平台技术栈（UI 框架、底层语言、手柄输入库与键鼠模拟方案）。
-2. 搭建跨平台目录骨架与平台分层接口（输入协议层 / 映射引擎层 / 输出模拟层 / 配置存储层）。
-3. 在 macOS ARM64 本机跑通首个手柄识别与按键映射最小闭环（MVP）。
-4. 按需关联 GitHub 私有仓库并推送初始骨架。
+1. 在 `/Applications/ds-keymap.app` 固定版上实机验收：动作序列（含毫秒延迟 + 鼠标左右键）、L4/R4 背键暗号触发与全局映射开关。
+2. 根据验收反馈完善第 2 阶段：摇杆模拟鼠标指针移动/滚轮、预设文件一键导入导出备份、脱敏审计日志导出。
+3. 待用户确认后，将当前里程碑代码 Commit & Push 至 GitHub 私有仓库。
 
 ## 【打包与分发注意事项】
 

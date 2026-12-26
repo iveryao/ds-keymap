@@ -23,6 +23,7 @@ build/
 dist/
 out/
 DerivedData/
+src-tauri/gen/schemas/
 *.app
 *.app/
 *.dmg
