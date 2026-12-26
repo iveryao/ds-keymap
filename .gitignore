@@ -1,0 +1,67 @@
+# 环境变量与本地配置
+.env
+.env.*
+!.env.example
+
+# 密钥、证书与签名配置
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.crt
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+*.secret
+secrets/
+signing/
+
+# 构建与打包产物
+build/
+dist/
+out/
+DerivedData/
+*.app
+*.app/
+*.dmg
+*.pkg
+*.exe
+*.msi
+*.msix
+*.dSYM
+*.dSYM/
+*.pdb
+*.map
+
+# 依赖与语言构建缓存
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+.pnpm-store/
+.build/
+target/
+.gradle/
+
+# 本地配置、用户预设、数据库与录制缓存
+data/
+presets/*.local.*
+*.db
+*.sqlite
+*.sqlite3
+recordings/
+backups/
+
+# 系统文件与临时日志
+.DS_Store
+Thumbs.db
+Desktop.ini
+logs/
+*.log
+*.tmp
+*.temp
+*.swp
+.cache/
